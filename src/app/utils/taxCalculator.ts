@@ -1,17 +1,17 @@
-// src/utils/taxCalculator.ts
+﻿// src/utils/taxCalculator.ts
 
 /**
  * Indian Income Tax Calculator Utilities
  *
  * Assumptions / Scope:
- * - Financial Year (FY) 2023–24 / Assessment Year (AY) 2024–25.
+ * - Financial Year (FY) 2023-24 / Assessment Year (AY) 2024-25.
  * - Salary income focused. Special-rate incomes (e.g., capital gains) are NOT modeled.
  * - Standard deduction of ₹50,000 is applied for salaried individuals in BOTH regimes.
  * - Old Regime allows common deductions (80C, 80D, 80TTA/80TTB, 80CCD(1B), Sec 24(b) interest) + HRA.
  * - New Regime allows ONLY the standard deduction. Section 87A rebate considered.
  * - Section 87A rebate:
- *    • Old Regime: taxable income ≤ ₹5,00,000 ⇒ income-tax becomes ₹0.
- *    • New Regime: taxable income ≤ ₹7,00,000 ⇒ income-tax becomes ₹0 (and marginal relief applied near the threshold).
+ *    - Old Regime: taxable income <= ₹5,00,000 => income-tax becomes ₹0.
+ *    - New Regime: taxable income <= ₹7,00,000 => income-tax becomes ₹0 (and marginal relief applied near the threshold).
  * - Surcharge added for higher incomes (basic implementation; marginal relief on surcharge not implemented).
  * - 4% Health & Education Cess is added on (tax + surcharge).
  */
@@ -34,11 +34,11 @@ export interface TaxResults {
   oldRegimeTax: number;
   newRegimeTax: number;
   savings: number;
-  recommendedRegime: 'old' | 'new';
+  recommendedRegime: 'old' | 'new' | 'either';
 }
 
 // -----------------------------
-// Constants (FY 2023–24 / AY 2024–25)
+// Constants (FY 2023-24 / AY 2024-25)
 // -----------------------------
 
 const STANDARD_DEDUCTION = 50_000;
@@ -254,7 +254,12 @@ export function calculateTaxes(inputs: TaxCalculationInputs): TaxResults {
   const newRegimeTax = calculateNewRegimeTax(inputs);
 
   const savings = Math.abs(oldRegimeTax - newRegimeTax);
-  const recommendedRegime: 'old' | 'new' = oldRegimeTax < newRegimeTax ? 'old' : 'new';
+  const recommendedRegime: 'old' | 'new' | 'either' =
+    oldRegimeTax === newRegimeTax
+      ? 'either'
+      : oldRegimeTax < newRegimeTax
+        ? 'old'
+        : 'new';
 
   return {
     oldRegimeTax,
@@ -263,3 +268,4 @@ export function calculateTaxes(inputs: TaxCalculationInputs): TaxResults {
     recommendedRegime,
   };
 }
+

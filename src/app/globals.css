@@ -8,14 +8,30 @@
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
+  --font-sans: var(--font-body);
   --font-mono: var(--font-geist-mono);
 }
 
 body {
-  font-family: var(--font-sans), Arial, Helvetica, sans-serif;
+  font-family: var(--font-body), "Segoe UI", Arial, sans-serif;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+}
+
+.premium-ui {
+  font-feature-settings: "ss01" 1, "cv01" 1;
+}
+
+.premium-ui h1,
+.premium-ui h2,
+.premium-ui h3,
+.premium-ui h4,
+.premium-ui h5,
+.premium-ui h6,
+.premium-ui button,
+.premium-ui label {
+  font-family: var(--font-display), "Segoe UI", Arial, sans-serif;
+  letter-spacing: -0.015em;
 }
 
 @keyframes blob {

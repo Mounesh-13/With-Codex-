@@ -1,12 +1,17 @@
 {
   "name": "ai-tax-advisor",
   "version": "0.1.0",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
   "private": true,
   "scripts": {
     "dev": "next dev --turbopack",
-    "build": "next build --turbopack",
+    "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "test:tax": "node --experimental-strip-types --test src/app/utils/taxCalculator.test.ts"
   },
   "dependencies": {
     "@google/generative-ai": "^0.24.1",

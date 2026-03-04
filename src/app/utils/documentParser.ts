@@ -1,4 +1,4 @@
-// src/app/utils/documentParser.ts
+﻿// src/app/utils/documentParser.ts
 /**
  * Utility functions for Form 16 document parsing
  */
@@ -18,6 +18,13 @@ export interface ParsedForm16Data {
     employeeName: string | null;
     pan: string | null;
     financialYear: string | null;
+    additionalSections: AdditionalSection[];
+}
+
+export interface AdditionalSection {
+    sectionName: string;
+    value: number | string | null;
+    evidence: string;
 }
 
 // Allowed file types for upload
@@ -29,8 +36,8 @@ export const ALLOWED_FILE_TYPES = [
     'image/webp',
 ];
 
-// Maximum file size: 10MB
-export const MAX_FILE_SIZE = 10 * 1024 * 1024;
+// Vercel-friendly upload cap for serverless requests.
+export const MAX_FILE_SIZE = 4 * 1024 * 1024;
 
 /**
  * Validates the uploaded file type and size
@@ -46,7 +53,7 @@ export function validateFile(file: File): { valid: boolean; error?: string } {
     if (file.size > MAX_FILE_SIZE) {
         return {
             valid: false,
-            error: `File too large: ${(file.size / 1024 / 1024).toFixed(2)}MB. Maximum: 10MB`,
+            error: `File too large: ${(file.size / 1024 / 1024).toFixed(2)}MB. Maximum: ${(MAX_FILE_SIZE / 1024 / 1024).toFixed(0)}MB`,
         };
     }
 
@@ -105,6 +112,10 @@ CRITICAL INSTRUCTIONS:
    - "evidence": The exact text verification found near the value on the document.
 3. All monetary "value" fields must be NUMBERS ONLY (no commas, no ₹).
 4. If a field is not found, set "value" to null.
+5. If the Form 16 contains additional or newer tax sections not listed below, capture them under "additionalSections" with each item including:
+   - "sectionName": <string>
+   - "value": <number|string|null>
+   - "evidence": <string>
 
 FIELDS TO EXTRACT:
 {
@@ -163,13 +174,21 @@ FIELDS TO EXTRACT:
   "financialYear": {
     "value": <string>,
     "evidence": <string - Assessment Year or Financial Year>
-  }
+  },
+  "additionalSections": [
+    {
+      "sectionName": <string>,
+      "value": <number|string|null>,
+      "evidence": <string - exact nearby text proving this section/value>
+    }
+  ]
 }
 
 IMPORTANT LOCATIONS:
 - Part B is the most important for figures.
 - Verify column headers. amounts are often in the last "Amount" column.
 - Do not confirm a value unless you see the label next to it (or in the header row).
+- Do not miss useful extra sections just because they are not in the default field list.
 
 Return ONLY the JSON.
 `;
@@ -194,6 +213,7 @@ export function parseGeminiResponse(responseText: string): ParsedForm16Data {
         employeeName: null,
         pan: null,
         financialYear: null,
+        additionalSections: [],
     };
 
     try {
@@ -213,14 +233,38 @@ export function parseGeminiResponse(responseText: string): ParsedForm16Data {
         const parsed = JSON.parse(cleanResponse);
 
         // Helper to extract value whether it's nested (Chain of Verification) or flat
-        const extractValue = (field: any) => {
+        const extractValue = (field: unknown) => {
             if (field === null || field === undefined) return null;
             if (typeof field === 'object' && field !== null && 'value' in field) {
                 // Log evidence for debugging if needed
                 // console.log(`Evidence for field: ${field.evidence}`);
-                return field.value;
+                return (field as { value: unknown }).value;
             }
             return field;
+        };
+
+        const parseAdditionalSections = (value: unknown): AdditionalSection[] => {
+            if (!Array.isArray(value)) return [];
+
+            return value
+                .map((item): AdditionalSection | null => {
+                    if (!item || typeof item !== 'object') return null;
+                    const obj = item as Record<string, unknown>;
+                    const sectionName = sanitizeString(obj.sectionName);
+                    const evidence = sanitizeString(obj.evidence);
+                    const parsedValue =
+                        sanitizeNumber(obj.value) ??
+                        sanitizeString(obj.value) ??
+                        null;
+
+                    if (!sectionName || !evidence) return null;
+                    return {
+                        sectionName,
+                        value: parsedValue,
+                        evidence,
+                    };
+                })
+                .filter((s): s is AdditionalSection => s !== null);
         };
 
         // Extract values
@@ -238,6 +282,7 @@ export function parseGeminiResponse(responseText: string): ParsedForm16Data {
         const employeeName = extractValue(parsed.employeeName);
         const pan = extractValue(parsed.pan);
         const financialYear = extractValue(parsed.financialYear);
+        const additionalSections = parseAdditionalSections(parsed.additionalSections);
 
         return {
             grossSalary: sanitizeNumber(grossSalary),
@@ -254,6 +299,7 @@ export function parseGeminiResponse(responseText: string): ParsedForm16Data {
             employeeName: sanitizeString(employeeName),
             pan: sanitizeString(pan),
             financialYear: sanitizeString(financialYear),
+            additionalSections,
         };
     } catch (error) {
         console.error('Failed to parse Gemini response:', error);
@@ -277,8 +323,15 @@ function sanitizeNumber(value: unknown): number | null {
 
     // If it's a string, try to parse it
     if (typeof value === 'string') {
-        // Remove commas, ₹, Rs, and other non-numeric characters except decimal
-        const cleaned = value.replace(/[₹,Rs.\s]/gi, '').trim();
+        // Keep decimal point and minus sign; remove currency text/symbols and grouping commas.
+        const cleaned = value
+            .replace(/₹/g, '')
+            .replace(/Rs\.?/gi, '')
+            .replace(/\bINR\b/gi, '')
+            .replace(/,/g, '')
+            .replace(/\s+/g, '')
+            .replace(/^\.(?=\d)/, '0.')
+            .trim();
         const parsed = parseFloat(cleaned);
         if (!isNaN(parsed)) {
             return Math.round(parsed);
@@ -300,3 +353,5 @@ function sanitizeString(value: unknown): string | null {
     }
     return null;
 }
+
+
